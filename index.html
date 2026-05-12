@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Storage Web3 dApp</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- Ethers.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.7.0/ethers.umd.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h1>Storage dApp</h1>
+        <div class="card">
+            <button id="connectButton">Cüzdanı Bağla</button>
+            <p id="accountArea">Durum: Bağlı Değil</p>
+        </div>
+
+        <div id="ownerSection" class="card hidden">
+            <h3>Sayı Ekle (Sadece Sahibi)</h3>
+            <input type="number" id="numberInput" placeholder="Bir sayı girin">
+            <button id="storeButton">Kontrata Kaydet</button>
+        </div>
+
+        <div class="card">
+            <h3>Kayıtlı Veriler</h3>
+            <button id="refreshButton">Verileri Güncelle</button>
+            <p>Toplam Kayıt: <span id="countDisplay">0</span></p>
+            <ul id="numbersList"></ul>
+        </div>
+    </div>
+
+    <script>
+        const contractAddress = "0xD4037500dE2031a0f1b1516C64DA2EB2EE500F38";
+        const abi = [
+            {"inputs":[{"internalType":"uint256","name":"num","type":"uint256"}],"name":"store","outputs":[],"stateMutability":"nonpayable","type":"function"},
+            {"inputs":[],"name":"getCount","outputs":[{"internalType":"uint256","name":"","type":"uint256"}],"stateMutability":"view","type":"function"},
+            {"inputs":[],"name":"owner","outputs":[{"internalType":"address","name":"","type":"address"}],"stateMutability":"view","type":"function"},
+            {"inputs":[],"name":"retrieveAll","outputs":[{"internalType":"uint256[]","name":"","type":"uint256[]"}],"stateMutability":"view","type":"function"}
+        ];
+
+        let provider, signer, contract;
+
+        async function init() {
+            if (window.ethereum) {
+                provider = new ethers.BrowserProvider(window.ethereum);
+                
+                document.getElementById('connectButton').onclick = connectWallet;
+                document.getElementById('storeButton').onclick = storeNumber;
+                document.getElementById('refreshButton').onclick = fetchData;
+            } else {
+                alert("Lütfen MetaMask yükleyin!");
+            }
+        }
+
+        async function connectWallet() {
+            try {
+                const accounts = await provider.send("eth_requestAccounts", []);
+                signer = await provider.getSigner();
+                contract = new ethers.Contract(contractAddress, abi, signer);
+                
+                const walletAddress = accounts[0];
+                document.getElementById('accountArea').innerText = "Bağlı: " + walletAddress.substring(0, 6) + "..." + walletAddress.substring(38);
+                document.getElementById('connectButton').innerText = "Bağlandı";
+
+                // Kontrat sahibini kontrol et
+                const ownerAddress = await contract.owner();
+                if (walletAddress.toLowerCase() === ownerAddress.toLowerCase()) {
+                    document.getElementById('ownerSection').classList.remove('hidden');
+                }
+                
+                fetchData();
+            } catch (error) {
+                console.error("Bağlantı hatası:", error);
+            }
+        }
+
+        async function storeNumber() {
+            const num = document.getElementById('numberInput').value;
+            if (!num) return alert("Sayı girin!");
+            
+            try {
+                const tx = await contract.store(num);
+                document.getElementById('storeButton').innerText = "İşlem Gönderiliyor...";
+                await tx.wait();
+                document.getElementById('storeButton').innerText = "Kontrata Kaydet";
+                alert("Başarıyla eklendi!");
+                fetchData();
+            } catch (error) {
+                alert("Hata: Sadece sahibi ekleme yapabilir.");
+                console.error(error);
+            }
+        }
+
+        async function fetchData() {
+            if (!contract) return;
+            try {
+                const count = await contract.getCount();
+                document.getElementById('countDisplay').innerText = count.toString();
+
+                const numbers = await contract.retrieveAll();
+                const list = document.getElementById('numbersList');
+                list.innerHTML = "";
+                numbers.forEach(n => {
+                    let li = document.createElement('li');
+                    li.innerText = n.toString();
+                    list.appendChild(li);
+                });
+            } catch (error) {
+                console.error("Veri çekme hatası:", error);
+            }
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
